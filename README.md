@@ -60,7 +60,6 @@ Python, FastAPI, Uvicorn, HTTPX
 ## AI tools used
 - Claude Code (Anthropic): coding assistant
 - OpenAI gpt-oss and Qwen models served by Groq: rule translation at run time
-- Mistral Medium (Mistral AI): backup for rule translation
 
 ## Credits
 [FastAPI](https://fastapi.tiangolo.com/), [Uvicorn](https://www.uvicorn.org/),

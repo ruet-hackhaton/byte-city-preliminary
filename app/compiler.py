@@ -144,6 +144,8 @@ async def ask(client: httpx.AsyncClient, provider: tuple, texts: list) -> dict:
         except ValueError:
             wait = 10.0
         _cooling[model] = asyncio.get_running_loop().time() + wait
+    elif response.status_code in (401, 402, 403, 404):  # will not fix itself soon
+        _cooling[model] = asyncio.get_running_loop().time() + 600
     if response.status_code != 200:
         raise CompileError(f"HTTP {response.status_code}: {response.text[:200]}")
     answer = json.loads(response.json()["choices"][0]["message"]["content"])
