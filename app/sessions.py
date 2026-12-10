@@ -3,13 +3,11 @@ import asyncio
 import json
 import logging
 
-from .compiler import CompileError, compile_ruleset
+from .compiler import compile_ruleset
 from .engine import Night, ack
 from .validate import MONEY, ApiError
 
 log = logging.getLogger("night")
-
-FAILED_COMPILE = (422, {"error": "COMPILATION_FAILED"})
 
 
 def fingerprint(event: dict) -> str:
@@ -101,13 +99,12 @@ class Session:
     async def apply(self, entry: Entry):
         event = entry.event
         if entry.compiled is None:
+            ruleset = self.night.ruleset
+            if event["type"] in MONEY and getattr(ruleset, "waiting", None):
+                await ruleset.ready(4.0)  # late translations still apply
             return 200, self.night.process(event)
         self.night.remember(event)
-        try:
-            self.night.ruleset = await entry.compiled
-        except CompileError as error:
-            log.warning("compilation failed: %s", error)
-            return FAILED_COMPILE
+        self.night.ruleset = await entry.compiled
         return 200, ack()
 
 

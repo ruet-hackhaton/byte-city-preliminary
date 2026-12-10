@@ -26,10 +26,10 @@ async def main():
     if len(sys.argv) > 2:
         known = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 
-        async def offline(text):
-            return known[text]
+        async def offline(texts):
+            return {text: known[text] for text in texts}
 
-        compiler.translate = offline
+        compiler.translate_batch = offline
 
     deliveries = night["deliveries"]
     transport = httpx.ASGITransport(app=app)

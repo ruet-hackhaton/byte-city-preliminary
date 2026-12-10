@@ -15,11 +15,11 @@ HOLD_BIG = {"when": {"fact": "event.amount", "op": "gte", "value": 100},
             "stop": False}
 
 
-async def offline(text):
-    return HOLD_BIG
+async def offline(texts):
+    return {text: HOLD_BIG for text in texts}
 
 
-compiler.translate = offline
+compiler.translate_batch = offline
 
 CUSTOMER = {"id": "C-1", "segment": "GENERAL", "age_band": "26-35", "account_age_days": 10,
             "last_active_days": 1, "avg_monthly_out": 1000, "home_geo": "Rajshahi"}

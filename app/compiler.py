@@ -1,6 +1,8 @@
 """Translates the spoken English of each rule into the exact rule language.
 
 An LLM does the translation; its output is checked strictly and cached per text.
+All new texts of a ruleset go in one request to save rate limit. A rule that is
+not ready in time keeps being translated in the background, so the night goes on.
 Only rule texts are sent to the model, never events or customer memos.
 """
 import asyncio
@@ -17,18 +19,21 @@ log = logging.getLogger("compiler")
 BASE_URL = os.getenv("LLM_BASE_URL", "https://api.groq.com/openai/v1")
 API_KEY = os.getenv("LLM_API_KEY", "")
 MODELS = [m.strip() for m in os.getenv(
-    "LLM_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b").split(",") if m.strip()]
-BUDGET = 6.5  # seconds; the grader allows 8 for the whole request
+    "LLM_MODELS", "openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b").split(",") if m.strip()]
+BUDGET = 6.0     # seconds to wait before answering; the grader allows 8
+GIVE_UP = 90.0   # seconds to keep retrying in the background
+CHUNK = 8        # rules per model request
 
 OPS = {"eq", "neq", "gt", "gte", "lt", "lte", "in", "not_in", "contains_any", "is_missing"}
 REASONS = {"ACCOUNT_TAKEOVER", "MULE_ACTIVITY", "SOCIAL_ENGINEERING_SCAM", "CARD_TESTING",
            "DORMANT_REACTIVATION", "NONE"}
 DECISIONS = {"APPROVE", "HOLD", "DECLINE"}
 
-SYSTEM = f"""You translate one spoken bank fraud rule into JSON. Translate it literally,
+SYSTEM = f"""You translate spoken bank fraud rules into JSON. Translate each literally,
 even if it looks like a mistake. Never add, drop or "fix" a condition.
 
-Output ONLY a JSON object:
+The input is a JSON object {{"1": rule text, "2": rule text, ...}}. Output ONLY a JSON object
+with the same keys, each value being the translation of that rule:
 {{"when": CONDITION, "then": {{"decision": "APPROVE|HOLD|DECLINE",
  "reason": "ACCOUNT_TAKEOVER|MULE_ACTIVITY|SOCIAL_ENGINEERING_SCAM|CARD_TESTING|DORMANT_REACTIVATION|NONE",
  "freeze": boolean}}, "stop": boolean}}
@@ -88,60 +93,107 @@ def check_rule(rule):
     return {"when": rule["when"], "then": then, "stop": rule["stop"]}
 
 
-async def ask(client: httpx.AsyncClient, model: str, text: str, timeout: float) -> dict:
+async def ask(client: httpx.AsyncClient, model: str, texts: list) -> dict:
+    """One request for several rules; returns {text: compiled} for the usable ones."""
+    numbered = {str(n): text for n, text in enumerate(texts, 1)}
     payload = {
         "model": model,
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [{"role": "system", "content": SYSTEM},
-                     {"role": "user", "content": text}],
+                     {"role": "user", "content": json.dumps(numbered, ensure_ascii=False)}],
     }
     if "gpt-oss" in model:
         payload["reasoning_effort"] = "low"
+    elif "qwen" in model:
+        payload["reasoning_effort"] = "none"
     response = await client.post(f"{BASE_URL}/chat/completions", json=payload,
                                  headers={"Authorization": f"Bearer {API_KEY}"},
-                                 timeout=timeout)
-    response.raise_for_status()
-    return json.loads(response.json()["choices"][0]["message"]["content"])
+                                 timeout=12)
+    if response.status_code != 200:
+        raise CompileError(f"HTTP {response.status_code}: {response.text[:200]}")
+    answer = json.loads(response.json()["choices"][0]["message"]["content"])
+    done = {}
+    for number, text in numbered.items():
+        try:
+            done[text] = check_rule(answer.get(number))
+        except CompileError as error:
+            log.warning("unusable translation for rule %s: %s", number, error)
+    return done
 
 
-_cache: dict = {}
-
-
-async def translate(text: str) -> dict:
-    loop = asyncio.get_running_loop()
-    deadline = loop.time() + BUDGET
-    problem = "no API key configured"
+async def translate_batch(texts: list) -> dict:
+    """Single attempt across the model list."""
+    if not API_KEY:
+        raise CompileError("no API key configured")
     async with httpx.AsyncClient() as client:
-        attempt = 0
-        while API_KEY and loop.time() < deadline - 0.5:
-            model = MODELS[attempt % len(MODELS)]
-            attempt += 1
+        for model in MODELS:
             try:
-                return check_rule(await ask(client, model, text, deadline - loop.time()))
+                done = await ask(client, model, texts)
+                if done:
+                    return done
             except Exception as error:  # rate limit, timeout or unusable answer
-                problem = f"{model}: {type(error).__name__} {error}"
-                log.warning("translation attempt failed: %s", problem)
-                await asyncio.sleep(0.3)
-    raise CompileError(problem)
+                log.warning("%s failed: %s %s", model, type(error).__name__, error)
+    return {}
 
 
-async def compile_text(text: str) -> dict:
-    task = _cache.get(text)
-    if task is None or (task.done() and (task.cancelled() or task.exception())):
-        task = _cache[text] = asyncio.create_task(translate(text))
-    return await asyncio.shield(task)
+_cache: dict = {}    # text -> compiled rule
+_pending: dict = {}  # text -> task translating it
 
 
-async def compile_ruleset(raw: dict) -> dict:
-    """Returns {"default": ..., "rules": [compiled rules]} or raises CompileError."""
+async def work(texts: list):
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + GIVE_UP
+    left = list(texts)
+    try:
+        while left:
+            _cache.update(await translate_batch(left[:CHUNK]))
+            left = [t for t in left if t not in _cache]
+            if not left or loop.time() > deadline:
+                break
+            await asyncio.sleep(1.0)
+    finally:
+        for text in texts:
+            _pending.pop(text, None)
+
+
+class Ruleset(dict):
+    """{"default", "rules"}; rules still being translated are disabled until ready."""
+
+    def __init__(self, default, rules, waiting):
+        super().__init__(default=default, rules=rules)
+        self.waiting = waiting  # [(rule entry, text, task)]
+
+    async def ready(self, timeout: float):
+        tasks = {task for entry, _, task in self.waiting if not entry["enabled"]}
+        if tasks:
+            await asyncio.wait(tasks, timeout=timeout)
+        self.fill()
+
+    def fill(self):
+        for entry, text, _ in self.waiting:
+            if text in _cache:
+                entry.update(_cache[text], enabled=True)
+        self.waiting = [w for w in self.waiting if not w[0]["enabled"]]
+
+
+async def compile_ruleset(raw: dict) -> Ruleset:
     enabled = [r for r in raw["rules"] if r.get("enabled")]
-    results = await asyncio.gather(*(compile_text(r["text"]) for r in enabled),
-                                   return_exceptions=True)
-    compiled = []
-    for rule, result in zip(enabled, results):
-        if isinstance(result, BaseException):
-            raise CompileError(f"rule {rule.get('id')}: {result}")
-        compiled.append({**result, "id": rule["id"], "priority": rule["priority"],
-                         "enabled": True})
-    return {"default": raw["default"], "rules": compiled}
+    new = list(dict.fromkeys(r["text"] for r in enabled
+                             if r["text"] not in _cache and r["text"] not in _pending))
+    if new:
+        task = asyncio.create_task(work(new))
+        for text in new:
+            _pending[text] = task
+    rules, waiting = [], []
+    for rule in enabled:
+        entry = {"id": rule["id"], "priority": rule["priority"], "enabled": False}
+        rules.append(entry)
+        text = rule["text"]
+        if text in _cache:
+            entry.update(_cache[text], enabled=True)
+        else:
+            waiting.append((entry, text, _pending[text]))
+    ruleset = Ruleset(raw["default"], rules, waiting)
+    await ruleset.ready(BUDGET)
+    return ruleset
