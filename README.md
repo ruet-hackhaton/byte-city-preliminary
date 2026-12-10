@@ -51,6 +51,7 @@ python tests/test_behaviour.py
 python tests/replay.py path/to/Night_Watch_Night_0.json
 python tests/live.py https://host path/to/Night_Watch_Night_0.json
 python tests/live_wording.py https://host
+python tests/live_load.py https://host 5
 ```
 
 ## Tech stack
@@ -59,6 +60,7 @@ Python, FastAPI, Uvicorn, HTTPX
 ## AI tools used
 - Claude Code (Anthropic): coding assistant
 - OpenAI gpt-oss and Qwen models served by Groq: rule translation at run time
+- Mistral Medium (Mistral AI): backup for rule translation
 
 ## Credits
 [FastAPI](https://fastapi.tiangolo.com/), [Uvicorn](https://www.uvicorn.org/),
