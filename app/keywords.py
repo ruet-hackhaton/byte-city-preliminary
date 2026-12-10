@@ -56,11 +56,18 @@ f.last_memo: memo of the latest earlier TRANSFER of this account
 f.last_out_memo: memo of the latest earlier transfer OR MFS cash-out of this account
 f.last_reset_method: method of the customer's latest password reset
 f.new_device: new device id of the customer's latest device change
-f.mins_since_device_change, f.mins_since_reset (password reset), f.mins_since_sim_swap,
-f.mins_since_login (successful login), f.mins_since_fail (failed login): minutes, customer
+f.mins_since_sim_swap: minutes since the customer's latest SIM swap ("SIM was swapped N minutes ago")
+f.mins_since_device_change: minutes since the customer's latest device change
+f.mins_since_reset: minutes since the customer's latest password reset
+f.mins_since_login: minutes since the customer's latest SUCCESSFUL login
+f.mins_since_fail: minutes since the customer's latest FAILED login
 f.mins_since_out: minutes since the account's latest out payment
-f.out_count_10m, f.out_count_15m, f.out_count_20m, f.out_count_25m, f.out_count_30m,
-f.out_cnt_60m: count of out payments of this account in that window
+f.out_count_10m: count of out payments of this account in 10 min
+f.out_count_15m: count of out payments of this account in 15 min
+f.out_count_20m: count of out payments of this account in 20 min
+f.out_count_25m: count of out payments of this account in 25 min
+f.out_count_30m: count of out payments of this account in 30 min
+f.out_cnt_60m: count of out payments of this account in 60 min
 f.out_sum_15m, f.out_sum_30m, f.out_sum_60m, f.out_sum_90m: sum of out amounts of account
 f.out_sum_30m_inc: same, 30 min, +cur (including this one)
 f.out_new_sum_90m: sum of this account's transfers to never-paid-before payees, 90 min

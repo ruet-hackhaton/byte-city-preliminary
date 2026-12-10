@@ -12,6 +12,7 @@ import os
 
 import httpx
 
+from .features import BUILTINS, FEATURES
 from .keywords import KEYWORDS
 
 log = logging.getLogger("compiler")
@@ -75,8 +76,12 @@ def check_condition(node, depth=0):
     if "not" in node:
         check_condition(node["not"], depth + 1)
         return
-    if not isinstance(node.get("fact"), str) or node.get("op") not in OPS:
+    fact = node.get("fact")
+    if not isinstance(fact, str) or node.get("op") not in OPS:
         raise CompileError("bad leaf")
+    if not (fact.startswith("event.") or fact in FEATURES or fact in BUILTINS
+            or fact == "unknown.fact"):
+        raise CompileError(f"invented keyword {fact}")
 
 
 def check_rule(rule):
