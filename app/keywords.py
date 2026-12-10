@@ -32,25 +32,26 @@ FEATURES. "out" = transfers, MFS cash-outs, card payments, bill payments.
 f.agents_90m: different agents among MFS cash-outs of this account, 90 min, +cur
 f.bills_20m: count of bill payments of this account, 20 min
 f.card_30m: count of card payments of this card, 30 min
-f.card_cnt_5m: same, 5 min
-f.card_count_10m: same, 10 min
-f.card_txn_15m: same, 15 min
+f.card_cnt_5m: count of card payments of this card, 5 min
+f.card_count_10m: count of card payments of this card, 10 min
+f.card_txn_15m: count of card payments of this card, 15 min
 f.card_max_120m: largest card payment amount of this card, 120 min, +cur
 f.card_max_30m: largest card payment amount of this card, 30 min
 f.cash_count_60m: count of MFS cash-outs of this CUSTOMER, 60 min
 f.cash_max_45m: largest MFS cash-out amount of this account, 45 min
 f.cashouts_10m: count of MFS cash-outs of this account, 10 min
 f.cp_senders_30m: different sending accounts of transfers to this payee, 30 min, +cur
-f.senders_15m: same, 15 min, +cur
-f.senders_to_cp_60m: same, 60 min, +cur
-f.payers_60m: same, 60 min, current NOT counted
+f.senders_15m: different sending accounts of transfers to this payee, 15 min, +cur
+f.senders_to_cp_60m: different sending accounts of transfers to this payee, 60 min, +cur
+f.payers_60m: different sending accounts of transfers to this payee, 60 min, current NOT counted
 f.cust_amt_60m: sum of amounts of transfers or logins of this customer, 60 min
 f.dev_big_60m: count of transfers/cash-outs of at least 10000 on this device, 60 min
 f.dev_fail_30m: failed logins on this DEVICE, 30 min
 f.dev_people_60m: different customers among logins/transfers on this device, 60 min
 f.devices_60m: different devices among logins of this customer, 60 min
 f.failed_25m: failed logins of this CUSTOMER, 25 min
-f.failed_logins_20m, f.failed_logins_30m, f.failed_logins_45m, f.failed_logins_60m: same
+f.failed_logins_20m, f.failed_logins_30m, f.failed_logins_45m, f.failed_logins_60m: failed
+logins of this customer in 20 / 30 / 45 / 60 min
 f.last_memo: memo of the latest earlier TRANSFER of this account
 f.last_out_memo: memo of the latest earlier transfer OR MFS cash-out of this account
 f.last_reset_method: method of the customer's latest password reset
