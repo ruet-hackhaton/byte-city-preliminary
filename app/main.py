@@ -1,9 +1,10 @@
-"""HTTP surface: GET /health and POST /decide."""
+"""HTTP surface: GET /health, POST /decide and a landing page at /."""
 import json
 import logging
+from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from . import sessions
 from .validate import ApiError, validate
@@ -13,8 +14,16 @@ logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Night Watch")
 
 
+LANDING = (Path(__file__).parent / "landing.html").read_text(encoding="utf-8")
+
+
 def reject_constant(_):
     raise ValueError("not JSON")
+
+
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
+async def home():
+    return LANDING
 
 
 @app.get("/health")

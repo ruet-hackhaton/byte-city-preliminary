@@ -3,6 +3,7 @@
 Real-time fraud rule engine for the Byte City AI Hackathon preliminary (RUET CSE Fest 2K27).
 
 ## Endpoints
+- `GET /` shows a landing page with a live demo
 - `GET /health` returns `{"status":"ok"}`
 - `POST /decide` takes one event and returns the decision
 

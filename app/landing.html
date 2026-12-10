@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Night Watch</title>
+<style>
+  :root { --bg:#150c27; --card:#221539; --line:#3b2a5c; --text:#f4effc; --muted:#b4a8cc;
+          --pink:#ff4f9a; --amber:#ffb054; --green:#4ade80; --red:#fb7185; }
+  * { box-sizing:border-box; margin:0; padding:0 }
+  body { background:radial-gradient(1100px 500px at 70% -10%, #4a1d63 0, var(--bg) 65%) no-repeat var(--bg);
+         color:var(--text); font:16px/1.6 system-ui, "Segoe UI", sans-serif; }
+  main { max-width:960px; margin:0 auto; padding:0 20px 60px }
+  header { padding:64px 0 40px }
+  .tag { display:inline-flex; gap:8px; align-items:center; border:1px solid var(--line);
+         border-radius:99px; padding:4px 14px; color:var(--muted); font-size:14px }
+  .dot { width:9px; height:9px; border-radius:50%; background:var(--muted) }
+  .dot.on { background:var(--green); box-shadow:0 0 10px var(--green) }
+  h1 { font-size:clamp(44px,9vw,84px); line-height:1.05; margin:18px 0 12px;
+       background:linear-gradient(90deg,var(--pink),var(--amber)); -webkit-background-clip:text;
+       background-clip:text; color:transparent }
+  header p { font-size:20px; max-width:620px; color:var(--muted) }
+  h2 { font-size:24px; margin:44px 0 16px }
+  .grid { display:grid; gap:14px; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)) }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px }
+  .card b { display:block; margin-bottom:6px }
+  .card span { color:var(--muted); font-size:15px }
+  .num { color:var(--amber); font-weight:700; font-size:13px; letter-spacing:.08em }
+  blockquote { border-left:3px solid var(--pink); padding:4px 0 4px 16px; color:var(--muted) }
+  button { margin:18px 0; border:0; border-radius:10px; padding:13px 26px; font:600 16px system-ui;
+           color:#1b0d2c; background:linear-gradient(90deg,var(--pink),var(--amber)); cursor:pointer }
+  button:disabled { opacity:.55; cursor:wait }
+  ol { list-style:none; display:grid; gap:10px }
+  li { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 18px;
+       display:flex; flex-wrap:wrap; justify-content:space-between; gap:8px }
+  li small { flex-basis:100%; color:var(--muted) }
+  .badge { border-radius:7px; padding:1px 11px; font-weight:700; font-size:14px; border:1px solid var(--line) }
+  .HOLD { background:var(--amber); color:#241300; border-color:var(--amber) }
+  .APPROVE { background:var(--green); color:#062412 }
+  .DECLINE, .ERROR { background:var(--red); color:#2b050c }
+  code { background:#0d0719; border:1px solid var(--line); border-radius:6px; padding:1px 8px }
+  footer { margin-top:50px; color:var(--muted); font-size:14px; border-top:1px solid var(--line); padding-top:18px }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="tag"><i class="dot" id="dot"></i><span id="status">Checking service</span></span>
+    <h1>Night Watch</h1>
+    <p>A real-time fraud rule engine for Byte City Bank. Rules arrive in plain English; every
+       payment gets a clear answer: approve, hold or decline.</p>
+  </header>
+
+  <h2>How it works</h2>
+  <div class="grid">
+    <div class="card"><div class="num">STEP 1</div><b>Rules in plain English</b>
+      <span>The risk desk writes rules the way people speak, and can change them mid-night.</span></div>
+    <div class="card"><div class="num">STEP 2</div><b>AI translates only</b>
+      <span>A language model turns each rule into a strict format. It sees rule text, never customer data.</span></div>
+    <div class="card"><div class="num">STEP 3</div><b>Code decides</b>
+      <span>Deterministic code applies the rules and keeps balances, holds and frozen accounts.</span></div>
+  </div>
+
+  <h2>Live demo</h2>
+  <blockquote id="rule"></blockquote>
+  <button id="run">Run live demo</button>
+  <ol id="log"></ol>
+
+  <h2>Built for a messy night</h2>
+  <div class="grid">
+    <div class="card"><b>Late and out of order</b><span>Events are put back in order, and a lost one is not waited for forever.</span></div>
+    <div class="card"><b>Delivered twice</b><span>A repeated event gets the same answer, so money never moves twice.</span></div>
+    <div class="card"><b>Many nights at once</b><span>Each night has its own isolated state.</span></div>
+  </div>
+
+  <footer>API: <code>GET /health</code> <code>POST /decide</code><br>
+    Byte City AI Hackathon preliminary, RUET CSE Fest 2K27. All data here is made up.</footer>
+</main>
+<script>
+const RULE = "If the customer has failed to log in 2 or more times in the 45 minutes before this event, and their SIM was swapped 60 minutes ago or less, hold it for the analysts as an account takeover, and keep checking the rest.";
+const $ = id => document.getElementById(id);
+$("rule").textContent = "“" + RULE + "”";
+
+fetch("/health").then(r => r.json()).then(d => {
+  if (d.status === "ok") { $("dot").classList.add("on"); $("status").textContent = "Service online"; }
+}).catch(() => { $("status").textContent = "Service unreachable"; });
+
+const person = {id:"C-1", segment:"SALARIED", age_band:"26-35", account_age_days:900,
+  last_active_days:1, avg_monthly_out:30000, home_geo:"Rajshahi"};
+const payment = {customer:person, account_id:"A-1", amount:15000, rail:"NPSB", device_id:"D-9",
+  geo:"Dhaka", counterparty:{account_id:"X-7", bank:"Eastern Bank", name:"Unknown Traders", first_seen:null}};
+const login = {customer:person, device_id:"D-9", geo:"Dhaka", success:false};
+
+function show(label, answer) {
+  const row = document.createElement("li");
+  const name = document.createElement("span");
+  const badge = document.createElement("span");
+  name.textContent = label;
+  const decision = answer.decision || "ERROR";
+  badge.textContent = decision === "ACK" ? "Recorded" : decision;
+  badge.className = "badge " + decision;
+  row.append(name, badge);
+  if (answer.balance_after !== undefined) {
+    const detail = document.createElement("small");
+    detail.textContent = "Reason: " + answer.reason_codes.join(", ").replaceAll("_", " ")
+      + " · Balance left: " + answer.balance_after + " Taka";
+    row.append(detail);
+  }
+  $("log").append(row);
+}
+
+$("run").onclick = async () => {
+  const button = $("run");
+  button.disabled = true;
+  button.textContent = "Running";
+  $("log").textContent = "";
+  const night = "web-" + Math.random().toString(36).slice(2, 10);
+  const send = async (seq, type, data) => {
+    const time = "2026-12-10T23:0" + seq + ":00+06:00";
+    const response = await fetch("/decide", {method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({session_id:night, seq, type, ts:time, received_at:time, ...data})});
+    return response.json();
+  };
+  try {
+    show("The night starts with 80000 Taka and one rule", await send(1, "SESSION_START", {config:{
+      night_start:"2026-12-10T22:00:00+06:00", night_end:"2026-12-11T04:00:00+06:00",
+      hold_capacity_per_hour:5, gap_timeout_ms:1500,
+      accounts:[{account_id:"A-1", customer_id:"C-1", balance:80000}],
+      rules:{version:"1", default:{decision:"APPROVE", reason:"NONE"},
+        rules:[{id:"R-1", priority:1, enabled:true, text:RULE}]}}}));
+    show("A login fails", await send(2, "LOGIN", login));
+    show("A second login fails", await send(3, "LOGIN", login));
+    show("The SIM card is swapped", await send(4, "SIM_SWAP", {customer:person}));
+    show("15000 Taka is sent to a new person", await send(5, "TRANSFER", payment));
+    show("The same payment arrives again: money is not taken twice", await send(5, "TRANSFER", payment));
+  } catch (error) {
+    show("The demo could not reach the service. Please try again.", {});
+  }
+  button.disabled = false;
+  button.textContent = "Run again";
+};
+</script>
+</body>
+</html>
