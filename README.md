@@ -48,6 +48,7 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --workers 1
 ## Test
 ```bash
 python tests/test_behaviour.py
+python tests/test_edge_cases.py
 python tests/replay.py path/to/Night_Watch_Night_0.json
 python tests/live.py https://host path/to/Night_Watch_Night_0.json
 python tests/live_wording.py https://host

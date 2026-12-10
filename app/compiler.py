@@ -53,6 +53,9 @@ Booleans true/false. Keep the stated type: "the number 1" is 1, "the string \\"7
 An empty list or group stays empty ([]). "sent by RTGS" => event.rail eq "RTGS";
 "elderly customers" => event.customer.segment eq "ELDERLY"; "aged 60 or more" =>
 event.customer.age_band eq "60+". "it is a transfer/card payment/..." => event.type eq TYPE.
+Counting different accounts that sent transfers to this payee: window 15 min is
+f.senders_15m, 30 min is f.cp_senders_30m, 60 min is f.senders_to_cp_60m when "this one
+included", and f.payers_60m when it is not. Check the whole list before giving up.
 If the rule mentions something no keyword below defines (a risk score, a window that is not
 listed), use "fact": "unknown.fact" for that leaf.
 
@@ -187,19 +190,27 @@ async def work(texts: list):
     loop = asyncio.get_running_loop()
     deadline = loop.time() + GIVE_UP
     left, bad_answers = list(texts), 0
+    doubtful: dict = {}  # answers that claim no keyword fits, awaiting a second one
     try:
         while left and bad_answers < 4 and loop.time() < deadline:
             done = await translate_batch(left[:CHUNK], bad_answers)
             if done is None:
                 await asyncio.sleep(1.0)
                 continue
-            _cache.update(done)
-            if any(t not in done for t in left[:CHUNK]):
+            for text, rule in done.items():
+                if "unknown.fact" in json.dumps(rule) and text not in doubtful:
+                    doubtful[text] = rule
+                else:
+                    _cache[text] = rule
+                    log.info("compiled %r -> %s", text, json.dumps(rule, ensure_ascii=False))
+            if any(t not in _cache for t in left[:CHUNK]):
                 bad_answers += 1
             left = [t for t in left if t not in _cache]
     except CompileError as error:
         log.warning("translation stopped: %s", error)
     finally:
+        for text, rule in doubtful.items():
+            _cache.setdefault(text, rule)
         for text in texts:
             _pending.pop(text, None)
 
@@ -210,10 +221,13 @@ class Ruleset(dict):
     def __init__(self, default, rules, waiting):
         super().__init__(default=default, rules=rules)
         self.waiting = waiting  # [(rule entry, text, task)]
+        # After this moment nothing waits, however many events are queued.
+        self.until = asyncio.get_running_loop().time() + BUDGET + 1.0
 
     async def ready(self, timeout: float):
         tasks = {task for entry, _, task in self.waiting if not entry["enabled"]}
-        if tasks:
+        timeout = min(timeout, self.until - asyncio.get_running_loop().time())
+        if tasks and timeout > 0:
             await asyncio.wait(tasks, timeout=timeout)
         self.fill()
 
