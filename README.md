@@ -37,6 +37,7 @@ Environment variables:
 |---|---|---|
 | `LLM_API_KEY` | API key for an OpenAI-compatible endpoint | required |
 | `LLM_BASE_URL` | Endpoint | `https://api.groq.com/openai/v1` |
+| `LLM_FALLBACK_API_KEY`, `LLM_FALLBACK_BASE_URL`, `LLM_FALLBACK_MODEL` | Optional second provider | unset |
 | `LLM_MODELS` | Models to try, in order | `openai/gpt-oss-120b,openai/gpt-oss-20b,qwen/qwen3.8-27b` |
 
 ## Run

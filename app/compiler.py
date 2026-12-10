@@ -56,6 +56,16 @@ event.customer.age_band eq "60+". "it is a transfer/card payment/..." => event.t
 If the rule mentions something no keyword below defines (a risk score, a window that is not
 listed), use "fact": "unknown.fact" for that leaf.
 
+Every leaf has "fact" and "op", and "value" unless op is is_missing. Use keyword names
+exactly as listed. "not" wraps one CONDITION object, never a list.
+
+Example input: {{"1": "When it is not the case that the memo contains any of these, ignoring
+case: \\"gift\\", and the customer has failed to log in 2 or more times in the 45 minutes
+before this event, hold it for the analysts as an account takeover, and keep checking the rest."}}
+Example output: {{"1": {{"when": {{"all": [{{"not": {{"fact": "event.memo", "op": "contains_any",
+"value": ["gift"]}}}}, {{"fact": "f.failed_logins_45m", "op": "gte", "value": 2}}]}},
+"then": {{"decision": "HOLD", "reason": "ACCOUNT_TAKEOVER", "freeze": false}}, "stop": false}}}}
+
 {KEYWORDS}"""
 
 
@@ -78,7 +88,7 @@ def check_condition(node, depth=0):
         return
     fact = node.get("fact")
     if not isinstance(fact, str) or node.get("op") not in OPS:
-        raise CompileError("bad leaf")
+        raise CompileError(f"bad leaf {json.dumps(node)[:160]}")
     if not (fact.startswith("event.") or fact in FEATURES or fact in BUILTINS
             or fact == "unknown.fact"):
         raise CompileError(f"invented keyword {fact}")
@@ -98,8 +108,22 @@ def check_rule(rule):
     return {"when": rule["when"], "then": then, "stop": rule["stop"]}
 
 
-async def ask(client: httpx.AsyncClient, model: str, texts: list) -> dict:
+def providers() -> list:
+    """(base url, key, model) in the order they are tried."""
+    found = [(BASE_URL, API_KEY, model) for model in MODELS] if API_KEY else []
+    if os.getenv("LLM_FALLBACK_API_KEY"):
+        found.append((os.getenv("LLM_FALLBACK_BASE_URL", ""),
+                      os.getenv("LLM_FALLBACK_API_KEY"),
+                      os.getenv("LLM_FALLBACK_MODEL", "")))
+    return found
+
+
+_cooling: dict = {}  # model -> loop time until which it is rate limited
+
+
+async def ask(client: httpx.AsyncClient, provider: tuple, texts: list) -> dict:
     """One request for several rules; returns {text: compiled} for the usable ones."""
+    base, key, model = provider
     numbered = {str(n): text for n, text in enumerate(texts, 1)}
     payload = {
         "model": model,
@@ -112,9 +136,14 @@ async def ask(client: httpx.AsyncClient, model: str, texts: list) -> dict:
         payload["reasoning_effort"] = "low"
     elif "qwen" in model:
         payload["reasoning_effort"] = "none"
-    response = await client.post(f"{BASE_URL}/chat/completions", json=payload,
-                                 headers={"Authorization": f"Bearer {API_KEY}"},
-                                 timeout=12)
+    response = await client.post(f"{base}/chat/completions", json=payload,
+                                 headers={"Authorization": f"Bearer {key}"}, timeout=12)
+    if response.status_code == 429:
+        try:
+            wait = float(response.headers.get("retry-after", 10))
+        except ValueError:
+            wait = 10.0
+        _cooling[model] = asyncio.get_running_loop().time() + wait
     if response.status_code != 200:
         raise CompileError(f"HTTP {response.status_code}: {response.text[:200]}")
     answer = json.loads(response.json()["choices"][0]["message"]["content"])
@@ -123,23 +152,29 @@ async def ask(client: httpx.AsyncClient, model: str, texts: list) -> dict:
         try:
             done[text] = check_rule(answer.get(number))
         except CompileError as error:
-            log.warning("unusable translation for rule %s: %s", number, error)
+            log.warning("unusable translation by %s: %s", model, error)
     return done
 
 
-async def translate_batch(texts: list) -> dict:
-    """Single attempt across the model list."""
-    if not API_KEY:
+async def translate_batch(texts: list, skip: int = 0):
+    """Asks the first model that answers; None means none could be reached.
+
+    `skip` rotates the order so a retry does not repeat the same bad answer.
+    """
+    options = providers()
+    if not options:
         raise CompileError("no API key configured")
+    options = options[skip % len(options):] + options[:skip % len(options)]
+    loop = asyncio.get_running_loop()
     async with httpx.AsyncClient() as client:
-        for model in MODELS:
+        for provider in options:
+            if _cooling.get(provider[2], 0) > loop.time():
+                continue
             try:
-                done = await ask(client, model, texts)
-                if done:
-                    return done
-            except Exception as error:  # rate limit, timeout or unusable answer
-                log.warning("%s failed: %s %s", model, type(error).__name__, error)
-    return {}
+                return await ask(client, provider, texts)
+            except Exception as error:  # rate limit, timeout or unreadable answer
+                log.warning("%s failed: %s %s", provider[2], type(error).__name__, error)
+    return None
 
 
 _cache: dict = {}    # text -> compiled rule
@@ -149,14 +184,19 @@ _pending: dict = {}  # text -> task translating it
 async def work(texts: list):
     loop = asyncio.get_running_loop()
     deadline = loop.time() + GIVE_UP
-    left = list(texts)
+    left, bad_answers = list(texts), 0
     try:
-        while left:
-            _cache.update(await translate_batch(left[:CHUNK]))
+        while left and bad_answers < 4 and loop.time() < deadline:
+            done = await translate_batch(left[:CHUNK], bad_answers)
+            if done is None:
+                await asyncio.sleep(1.0)
+                continue
+            _cache.update(done)
+            if any(t not in done for t in left[:CHUNK]):
+                bad_answers += 1
             left = [t for t in left if t not in _cache]
-            if not left or loop.time() > deadline:
-                break
-            await asyncio.sleep(1.0)
+    except CompileError as error:
+        log.warning("translation stopped: %s", error)
     finally:
         for text in texts:
             _pending.pop(text, None)

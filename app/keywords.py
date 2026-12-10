@@ -49,9 +49,11 @@ f.dev_big_60m: count of transfers/cash-outs of at least 10000 on this device, 60
 f.dev_fail_30m: failed logins on this DEVICE, 30 min
 f.dev_people_60m: different customers among logins/transfers on this device, 60 min
 f.devices_60m: different devices among logins of this customer, 60 min
-f.failed_25m: failed logins of this CUSTOMER, 25 min
-f.failed_logins_20m, f.failed_logins_30m, f.failed_logins_45m, f.failed_logins_60m: failed
-logins of this customer in 20 / 30 / 45 / 60 min
+f.failed_25m: failed logins of this CUSTOMER in 25 min (note: no "logins" in this name)
+f.failed_logins_20m: failed logins of this customer in 20 min
+f.failed_logins_30m: failed logins of this customer in 30 min
+f.failed_logins_45m: failed logins of this customer in 45 min
+f.failed_logins_60m: failed logins of this customer in 60 min
 f.last_memo: memo of the latest earlier TRANSFER of this account
 f.last_out_memo: memo of the latest earlier transfer OR MFS cash-out of this account
 f.last_reset_method: method of the customer's latest password reset
@@ -68,7 +70,10 @@ f.out_count_20m: count of out payments of this account in 20 min
 f.out_count_25m: count of out payments of this account in 25 min
 f.out_count_30m: count of out payments of this account in 30 min
 f.out_cnt_60m: count of out payments of this account in 60 min
-f.out_sum_15m, f.out_sum_30m, f.out_sum_60m, f.out_sum_90m: sum of out amounts of account
+f.out_sum_15m: sum of out amounts of this account in 15 min
+f.out_sum_30m: sum of out amounts of this account in 30 min
+f.out_sum_60m: sum of out amounts of this account in 60 min
+f.out_sum_90m: sum of out amounts of this account in 90 min
 f.out_sum_30m_inc: same, 30 min, +cur (including this one)
 f.out_new_sum_90m: sum of this account's transfers to never-paid-before payees, 90 min
 f.small_card_10m: count of card payments of 100 or less on this card, 10 min

@@ -26,7 +26,7 @@ async def main():
     if len(sys.argv) > 2:
         known = json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
 
-        async def offline(texts):
+        async def offline(texts, skip=0):
             return {text: known[text] for text in texts}
 
         compiler.translate_batch = offline

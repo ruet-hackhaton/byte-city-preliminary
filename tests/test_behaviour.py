@@ -15,7 +15,7 @@ HOLD_BIG = {"when": {"fact": "event.amount", "op": "gte", "value": 100},
             "stop": False}
 
 
-async def offline(texts):
+async def offline(texts, skip=0):
     return {text: HOLD_BIG for text in texts}
 
 
